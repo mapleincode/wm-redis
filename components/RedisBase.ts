@@ -1,8 +1,6 @@
-/*
- * @Author: maple
- * @Date: 2023-02-23 18:11:14
- * @LastEditors: maple
- * @LastEditTime: 2023-02-24 13:45:54
+/**
+ * Redis 组件基类
+ * 提供所有 Redis 组件的公共功能：key 前缀管理、过期时间设置、Redis 实例访问等
  */
 import type VRedis from "../VRedis";
 import type Redis from "ioredis";
@@ -32,19 +30,22 @@ export class RedisBase {
     this.defaultRetryDelaySeconds = this.options.defaultRetryDelaySeconds;
   }
 
+  /** 获取 VRedis 实例 */
   getVRedis (): VRedis {
     return this.vRedis;
   }
 
+  /** 获取 ioredis 实例 */
   getRedis (): Redis {
     return this.redis;
   }
 
   /**
-     * 设置过期时间(内部调用)
-     * @param {string} newKey 已经转换过的 key
-     * @param {number} time 过期时间，默认 60s
-     */
+   * 设置过期时间（内部调用，key 已经添加过前缀）
+   * @param newKey - 已转换的 key
+   * @param time - 过期时间（秒），不传则使用默认值
+   * @returns 1 表示成功
+   */
   async expireInSide (newKey: string, time?: number): Promise<number> {
     if (time == null) {
       time = this.defaultExpireTime;
@@ -61,17 +62,18 @@ export class RedisBase {
   }
 
   /**
-     * 获取原始 key
-     * @param {string} orgKey 原始 key
-     * @returns {string} newKey 附加 keyHeader 之后的 key
-     */
+   * 为原始 key 添加前缀
+   * @param orgKey - 原始 key
+   * @returns 添加前缀后的 key
+   */
   addKeyHeader (orgKey = ""): string {
     return this.keyHeader + orgKey;
   }
 
   /**
-   * 批量获取 Key
-   * @param args
+   * 批量为 key 添加前缀
+   * @param args - key-value 对象
+   * @returns 添加前缀后的新对象
    */
   mAddKeyHeader (args: Record<string, any>): Record<string, any> {
     const newArgs: Record<string, any> = {};
@@ -82,8 +84,9 @@ export class RedisBase {
   }
 
   /**
-   * 把 db key 转换成 orgKey
-   * @param dbKey
+   * 移除 key 的前缀，还原为原始 key
+   * @param dbKey - 数据库中的 key
+   * @returns 移除前缀后的原始 key
    */
   removeKeyHeader (dbKey: string): string {
     return dbKey.replace(this.keyHeader, "");

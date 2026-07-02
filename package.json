@@ -1,14 +1,15 @@
 {
   "name": "wm-redis",
   "version": "1.0.1",
-  "description": "",
+  "description": "基于 ioredis 的 Redis 客户端封装，提供字符串、哈希、集合、有序集合、列表、事务等完整操作，支持 key 前缀、自动过期、分布式锁等功能",
   "main": "VRedis.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "jest"
   },
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "@types/jest": "^30.0.0",
     "@types/uuid": "^9.0.1",
     "@typescript-eslint/eslint-plugin": "latest",
     "eslint": "^8.34.0",
@@ -19,6 +20,8 @@
     "eslint-plugin-node": "^11.1.0",
     "eslint-plugin-promise": "^6.1.1",
     "eslint-plugin-standard": "^5.0.0",
+    "jest": "^30.4.2",
+    "ts-jest": "^29.4.11",
     "typescript": "^5.0.4"
   },
   "dependencies": {

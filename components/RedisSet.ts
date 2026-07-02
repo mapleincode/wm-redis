@@ -1,24 +1,17 @@
-/*
- * @Author: maple
- * @Date: 2023-02-23 18:07:55
- * @LastEditors: maple
- * @LastEditTime: 2023-02-24 11:08:47
+/**
+ * Redis Set 操作封装
+ * 提供集合类型相关的 Redis 命令封装
  */
 import { RedisBase } from "./RedisBase";
 import { type ScanOptions } from "../type";
 
-/**
- * @Author: maple
- * @Date: 2023-02-23 18:03:11
- * @LastEditors: maple
- * @LastEditTime: 2023-02-23 18:08:05
- */
-class RedisSet extends RedisBase {
+export class RedisSet extends RedisBase {
   /**
    * 向集合添加一个或多个成员
-   * @param key
-   * @param members
-   * @param seconds
+   * @param key - Redis key
+   * @param members - 成员或成员数组
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 被成功添加的新成员数量
    */
   async sAdd (key: string, members: string | string[], seconds?: number): Promise<number> {
     if (!Array.isArray(members)) {
@@ -39,27 +32,29 @@ class RedisSet extends RedisBase {
 
   /**
    * 获取集合的成员数
-   * @param key
+   * @param key - Redis key
+   * @returns 成员数量
    */
   async sCard (key: string): Promise<number> {
     return await this.redis.scard(this.addKeyHeader(key));
   }
 
   /**
-     * 返回 set 成员数量
-     * @param key ke
-     * @param member 成员
-     * @returns
-     */
+   * 判断成员是否存在于集合中
+   * @param key - Redis key
+   * @param member - 成员
+   * @returns 1 表示存在，0 表示不存在
+   */
   async sIsMember (key: string, member: string): Promise<number> {
     key = this.addKeyHeader(key);
     return await this.redis.sismember(key, member);
   }
 
   /**
-   * 返回所有给定集合的并集
-   * @param sourceKey
-   * @param otherKeys
+   * 返回给定集合的并集
+   * @param sourceKey - 源集合 key
+   * @param otherKeys - 其他集合 key 或 key 数组
+   * @returns 并集成员数组
    */
   async sUnion (sourceKey: string, otherKeys: string | string[]): Promise<string[]> {
     if (!Array.isArray(otherKeys)) {
@@ -72,9 +67,10 @@ class RedisSet extends RedisBase {
   }
 
   /**
-   * 返回集合中一个或多个随机数
-   * @param key
-   * @param count
+   * 返回集合中的随机成员
+   * @param key - Redis key
+   * @param count - 返回数量
+   * @returns 随机成员数组
    */
   async sRandMember (key: string, count: number): Promise<string[]> {
     return await this.redis.srandmember(this.addKeyHeader(key), count);
@@ -82,7 +78,8 @@ class RedisSet extends RedisBase {
 
   /**
    * 返回集合中的所有成员
-   * @param key
+   * @param key - Redis key
+   * @returns 所有成员数组
    */
   async sMembers (key: string): Promise<string[]> {
     return await this.redis.smembers(this.addKeyHeader(key));
@@ -90,8 +87,9 @@ class RedisSet extends RedisBase {
 
   /**
    * 返回给定所有集合的交集
-   * @param sourceKey
-   * @param otherKeys
+   * @param sourceKey - 源集合 key
+   * @param otherKeys - 其他集合 key 或 key 数组
+   * @returns 交集成员数组
    */
   async sInter (sourceKey: string, otherKeys: string | string[]): Promise<string[]> {
     if (!Array.isArray(otherKeys)) {
@@ -106,9 +104,10 @@ class RedisSet extends RedisBase {
 
   /**
    * 移除集合中一个或多个成员
-   * @param key
-   * @param members
-   * @param seconds
+   * @param key - Redis key
+   * @param members - 要移除的成员或成员数组
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 被成功移除的成员数量
    */
   async sRem (key: string, members: string | string[], seconds?: number): Promise<number> {
     if (!Array.isArray(members)) {
@@ -129,21 +128,23 @@ class RedisSet extends RedisBase {
   }
 
   /**
-   * 将 member 元素从 source 集合移动到 destination 集合
-   * @param source
-   * @param destination
-   * @param member
+   * 将成员从源集合移动到目标集合
+   * @param source - 源集合 key
+   * @param destination - 目标集合 key
+   * @param member - 要移动的成员
+   * @returns 1 表示移动成功，0 表示成员不存在
    */
   async sMove (source: string, destination: string, member: any): Promise<number> {
     return await this.redis.smove(this.addKeyHeader(source), this.addKeyHeader(destination), member);
   }
 
   /**
-   * Redis S diff store 命令 - 返回给定所有集合的差集并存储在 destination 中
-   * @param destination 存储的 Set
-   * @param sourceKey 源 Set
-   * @param otherKeys 对比的 Sets
-   * @param seconds
+   * 返回给定集合的差集并存储在目标 key 中
+   * @param destination - 存储差集的目标 key
+   * @param sourceKey - 源集合 key
+   * @param otherKeys - 对比的集合 key 或 key 数组
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 差集的成员数量
    */
   async sDiffStore (destination: string, sourceKey: string, otherKeys: string | string[], seconds?: number): Promise<number> {
     if (!Array.isArray(otherKeys)) {
@@ -168,8 +169,9 @@ class RedisSet extends RedisBase {
 
   /**
    * 返回给定所有集合的差集
-   * @param sourceKey
-   * @param otherKeys
+   * @param sourceKey - 源集合 key
+   * @param otherKeys - 其他集合 key 或 key 数组
+   * @returns 差集成员数组
    */
   async sDiff (sourceKey: string, otherKeys: string | string[]): Promise<string[]> {
     if (!Array.isArray(otherKeys)) {
@@ -184,9 +186,10 @@ class RedisSet extends RedisBase {
 
   /**
    * 迭代集合中的元素
-   * @param key
-   * @param cursor
-   * @param options
+   * @param key - Redis key
+   * @param cursor - 游标
+   * @param options - 可选，pattern 和 count 参数
+   * @returns [cursor, elements] 元组
    */
   async sScan (key: string, cursor: number, options?: ScanOptions): Promise<[cursor: string, elements: string[]]> {
     const pattern = options?.pattern;
@@ -212,11 +215,12 @@ class RedisSet extends RedisBase {
   }
 
   /**
-   * 返回给定所有集合的交集并存储在 destination 中
-   * @param destination
-   * @param sourceKey
-   * @param otherKeys
-   * @param seconds
+   * 返回给定所有集合的交集并存储在目标 key 中
+   * @param destination - 存储交集的目标 key
+   * @param sourceKey - 源集合 key
+   * @param otherKeys - 其他集合 key 或 key 数组
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 交集的成员数量
    */
   async sInterStore (destination: string, sourceKey: string, otherKeys: string | string[], seconds?: number): Promise<number> {
     if (!Array.isArray(otherKeys)) {
@@ -227,7 +231,7 @@ class RedisSet extends RedisBase {
     sourceKey = this.addKeyHeader(sourceKey);
     otherKeys = otherKeys.map(key => this.addKeyHeader(key));
 
-    const result = await this.redis.sinterstore(destination, sourceKey, otherKeys);
+    const result = await this.redis.sinterstore(destination, sourceKey, ...otherKeys);
 
     if (seconds == null) {
       seconds = this.defaultExpireTime;
@@ -240,11 +244,12 @@ class RedisSet extends RedisBase {
   }
 
   /**
-   * 所有给定集合的并集存储在 destination 集合中
-   * @param destination
-   * @param sourceKey
-   * @param otherKeys
-   * @param seconds
+   * 所有给定集合的并集存储在目标集合中
+   * @param destination - 存储并集的目标 key
+   * @param sourceKey - 源集合 key
+   * @param otherKeys - 其他集合 key 或 key 数组
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 并集的成员数量
    */
   async sUnionStore (destination: string, sourceKey: string, otherKeys: string | string[], seconds?: number): Promise<number> {
     if (!Array.isArray(otherKeys)) {
@@ -255,7 +260,7 @@ class RedisSet extends RedisBase {
     sourceKey = this.addKeyHeader(sourceKey);
     otherKeys = otherKeys.map(key => this.addKeyHeader(key));
 
-    const result = await this.redis.sunionstore(destination, sourceKey, otherKeys);
+    const result = await this.redis.sunionstore(destination, sourceKey, ...otherKeys);
 
     if (seconds == null) {
       seconds = this.defaultExpireTime;
@@ -268,10 +273,11 @@ class RedisSet extends RedisBase {
   }
 
   /**
-   * 移除并返回集合中的一个随机元素
-   * @param key
-   * @param count
-   * @param seconds
+   * 移除并返回集合中的随机成员
+   * @param key - Redis key
+   * @param count - 移除数量
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 被移除的成员数组
    */
   async sPop (key: string, count: number, seconds?: number): Promise<string[]> {
     const result = await this.redis.spop(this.addKeyHeader(key), count);

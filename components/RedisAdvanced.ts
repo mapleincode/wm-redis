@@ -1,8 +1,6 @@
 /**
- * @Author: maple
- * @Date: 2023-02-23 18:41:21
- * @LastEditors: maple
- * @LastEditTime: 2023-02-24 09:59:10
+ * Redis 高级操作封装
+ * 提供 JSON 存取、分布式锁等高级功能
  */
 import { RedisBase } from "./RedisBase";
 import { type LockOptions } from "../type";
@@ -11,39 +9,40 @@ import { v4 } from "uuid";
 
 export class RedisAdvanced extends RedisBase {
   /**
-   *
-   * @param {string} key
-   * @param {*} json
-   * @param seconds
-   * @returns
+   * 设置 JSON 数据，将对象序列化为字符串存储
+   * @param key - Redis key
+   * @param json - 要存储的 JSON 数据
+   * @param seconds - 可选，过期时间（秒）
    */
-  async setJSON (key: string, json: any, seconds?: number): Promise<void> {
+  async setJSON (key: string, json: unknown, seconds?: number): Promise<void> {
     const jsonStr = JSON.stringify(json);
     await this.getVRedis().getRedisString().set(key, jsonStr, seconds);
   }
 
   /**
-   * 获取 json 数据
-   * @param {string} key key
-   * @returns {object} data
+   * 获取 JSON 数据，将存储的字符串反序列化为对象
+   * @param key - Redis key
+   * @returns 解析后的对象，或 null（key 不存在时）
+   * @throws Error 当存储的值不是合法 JSON 时抛出异常
    */
-  // eslint-disable-next-line @typescript-eslint/ban-types
-  async getJSON (key: string): Promise<Object | null> {
+  async getJSON<T = unknown> (key: string): Promise<T | null> {
     const value = await this.getVRedis().getRedisString().get(key);
     if (value === null) {
       return value;
     }
     try {
-      return JSON.parse(value);
+      return JSON.parse(value) as T;
     } catch (err) {
-      throw new Error("value 无法格式化");
+      throw new Error(`value 无法解析为 JSON: ${value}`);
     }
   }
 
   /**
-   * 利用 incr 的锁
-   * @param key
-   * @param options
+   * 基于 incr 实现的分布式锁
+   * 注意：此锁适用于粗粒度场景，不建议在高并发竞争下使用
+   * @param key - 锁的名称
+   * @param options - 锁选项
+   * @returns blocking 模式返回 true，非 blocking 模式返回是否获取成功
    */
   async lock (key: string, options: { blocking: true } & LockOptions): Promise<true>;
   async lock (key: string, options: undefined | ({ blocking: undefined | false } & LockOptions)): Promise<boolean>;
@@ -93,7 +92,7 @@ export class RedisAdvanced extends RedisBase {
 
   /**
    * 释放锁
-   * @param key
+   * @param key - 锁的名称
    */
   async unlock (key: string): Promise<void> {
     key = "lock:" + key;
@@ -101,35 +100,35 @@ export class RedisAdvanced extends RedisBase {
   }
 
   /**
-   * 除了通过 incr 还会添加一个 key 映射。防止因为操作时间过长，导致删除了后续操作新建的 key 的值。
-   * 会返回一个 uuid，用于删除
-   * @param key
-   * @param options
-   * @return string 用于删除的 uuid
+   * 带值的安全锁，除了 incr 锁外，还会存储一个 UUID 映射 key
+   * 防止因操作时间过长导致误删其他客户端新建的锁
+   * @param key - 锁的名称
+   * @param options - 锁选项
+   * @returns 成功时返回 UUID（用于解锁验证），失败返回 false
    */
   async lockWithValue (key: string, options: { blocking: true } & LockOptions): Promise<string>;
   async lockWithValue (key: string, options: undefined | { blocking?: false } & LockOptions): Promise<string | false>;
   async lockWithValue (key: string, options?: LockOptions): Promise<string | false> {
     const result = await this.lock(key, options);
 
-    const valueKey = "lock:value" + key;
-
-    if (result) {
+    if (result === true) {
+      const valueKey = "lock:value:" + key;
       const uuid = v4();
+      // valueKey 与 lock key 使用相同的过期时间，保持一致性
       await this.getVRedis().set(valueKey, uuid, options?.seconds);
       return uuid;
     }
-    return result;
+    return false;
   }
 
   /**
-   * 通过 lockWithValue 返回的 uuid 进行删除
-   * 如果 uuid 和保存的 uuid 不符合（说明 lock 已被其他占有），则不做操作
-   * @param key
-   * @param value
+   * 通过 lockWithValue 返回的 UUID 进行安全解锁
+   * 仅当 UUID 匹配时才解锁，防止误删其他客户端的锁
+   * @param key - 锁的名称
+   * @param value - lockWithValue 返回的 UUID
    */
   async unlockWithValue (key: string, value: string): Promise<void> {
-    const valueKey = "lock:value" + key;
+    const valueKey = "lock:value:" + key;
     const cacheValue = await this.getVRedis().get(valueKey);
 
     if (cacheValue === value) {

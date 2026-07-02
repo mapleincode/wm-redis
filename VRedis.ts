@@ -1,8 +1,6 @@
-/*
- * @Author: maple
- * @Date: 2023-02-23 17:35:07
- * @LastEditors: maple
- * @LastEditTime: 2023-02-24 11:18:01
+/**
+ * VRedis - 基于 ioredis 的 Redis 客户端封装
+ * 提供字符串、哈希、集合、有序集合、列表、事务等完整的 Redis 操作
  */
 
 import Redis, { type RedisOptions } from "ioredis";
@@ -17,6 +15,10 @@ import { RedisSortedSet } from "./components/RedisSortedSet";
 import { RedisTransaction } from "./components/RedisTransaction";
 import { RedisConfig } from "./RedisConfig";
 
+/**
+ * VRedis 主类
+ * 封装 ioredis，提供统一的 Redis 操作接口
+ */
 class VRedis {
   private readonly $redis: Redis;
   private readonly $options: RedisConfig;
@@ -29,7 +31,7 @@ class VRedis {
   private readonly $redisSortedSet: RedisSortedSet;
   private readonly $redisTransaction: RedisTransaction;
 
-  constructor (config: RedisOptions, options: VRedisOptions | undefined) {
+  constructor (config: RedisOptions, options?: VRedisOptions) {
     this.$redis = new Redis(config);
     this.$options = new RedisConfig(options);
 
@@ -44,76 +46,97 @@ class VRedis {
   }
 
   /**
-   * 获取 ioredis 对象
+   * 获取底层 ioredis 实例
+   * @returns ioredis Redis 对象
    */
   getRedis (): Redis {
     return this.$redis;
   }
 
   /**
-   * 获取 options 参数
+   * 获取配置选项
+   * @returns RedisConfig 对象
    */
   getOptions (): RedisConfig {
     return this.$options;
   }
 
   /**
-   * 获取 redis-key api
+   * 获取 Redis Key 操作接口
+   * @returns RedisKey 对象
    */
   getRedisKey (): RedisKey {
     return this.$redisKey;
   }
 
   /**
-   * 获取 redis-set api
+   * 获取 Redis Set 操作接口
+   * @returns RedisSet 对象
    */
   getRedisSet (): RedisSet {
     return this.$redisSet;
   }
 
   /**
-   * 获取 redis-advanced
+   * 获取 Redis 高级操作接口（JSON、锁等）
+   * @returns RedisAdvanced 对象
    */
   getRedisAdvanced (): RedisAdvanced {
     return this.$redisAdvanced;
   }
 
   /**
-   * 获取 redis-string
+   * 获取 Redis String 操作接口
+   * @returns RedisString 对象
    */
   getRedisString (): RedisString {
     return this.$redisString;
   }
 
   /**
-   * 获取 redis-list
+   * 获取 Redis List 操作接口
+   * @returns RedisList 对象
    */
   getRedisList (): RedisList {
     return this.$redisList;
   }
 
+  /** 删除 key */
   async delete (key: string): Promise<number> {
     return await this.$redisKey.delete(key);
   }
 
+  /** 设置 key 的过期时间 */
   async expire (key: string, time: number = 60): Promise<void> {
     await this.$redisKey.expire(key, time);
   }
 
+  /** 获取字符串值 */
   async get (key: string): Promise<string | null> {
     return await this.$redisString.get(key);
   }
 
+  /** 设置字符串值 */
   async set (key: string, value: string, seconds?: number): Promise<void> {
     await this.$redisString.set(key, value, seconds);
   }
 
-  // eslint-disable-next-line @typescript-eslint/ban-types
-  async getJSON (key: string): Promise<Object | null> {
-    return await this.$redisAdvanced.getJSON(key);
+  /**
+   * 获取 JSON 数据
+   * @param key - Redis key
+   * @returns 解析后的对象，或 null
+   */
+  async getJSON<T = unknown> (key: string): Promise<T | null> {
+    return await this.$redisAdvanced.getJSON<T>(key);
   }
 
-  async setJSON (key: string, json: any, seconds?: number): Promise<void> {
+  /**
+   * 设置 JSON 数据
+   * @param key - Redis key
+   * @param json - 要存储的数据
+   * @param seconds - 可选，过期时间（秒）
+   */
+  async setJSON (key: string, json: unknown, seconds?: number): Promise<void> {
     await this.$redisAdvanced.setJSON(key, json, seconds);
   }
 }

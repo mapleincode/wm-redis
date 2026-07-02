@@ -1,3 +1,7 @@
+/**
+ * Redis 配置类
+ * 解析并提供 VRedisOptions 的配置值，带默认值
+ */
 import { type VRedisOptions } from "./type";
 
 export class RedisConfig {

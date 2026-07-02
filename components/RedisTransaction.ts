@@ -1,3 +1,7 @@
+/**
+ * Redis 事务与管道操作封装
+ * 提供 pipeline、multi 事务、命令创建等功能
+ */
 import { RedisBase } from "./RedisBase";
 import { type ChainableCommander } from "ioredis";
 import { type Command } from "../type";
@@ -7,16 +11,18 @@ type CommandsUnion = unknown[][] | Command[];
 
 export class RedisTransaction extends RedisBase {
   /**
-   * pipeline （非事务）
+   * 创建 pipeline（非事务）
+   * @returns ChainableCommander 对象
    */
   pipeline (): ChainableCommander {
     return this.redis.pipeline();
   }
 
   /**
-   * 事务，直接执行
-   * Command 对象的 key 会自动加 key Header (unknown[][] 不会添加 key)
-   * @param commands
+   * 事务执行，直接执行命令数组
+   * Command 对象的 key 会自动添加 keyHeader（unknown[][] 不会添加 key）
+   * @param commands - 命令数组，可以是 Command[] 或 unknown[][]
+   * @returns 执行结果数组
    */
   async multiWithExec (commands: CommandsUnion): Promise<Array<[error: Error | null, result: unknown]> | null> {
     if (testType<CommandsUnion, Command[]>(commands, "command")) {
@@ -26,18 +32,19 @@ export class RedisTransaction extends RedisBase {
   }
 
   /**
-   * 返回 ChainableCommander 对象
-   * 可以手动拼接参数（key 默认不会添加 KeyHeader)
-   * 最后 exec() 执行
+   * 返回 ChainableCommander 对象，用于手动拼接事务命令
+   * 注意：key 默认不会添加 keyHeader，需手动处理
+   * @returns ChainableCommander 对象，最后调用 exec() 执行
    */
   multi (): ChainableCommander {
     return this.redis.multi();
   }
 
   /**
-   * 创建 Command 对象，主要弥补 key 需要添加 keyHeader 的情况
-   * @param command 参数数组
-   * @param keyIndexes 定义那些是 key，需要添加 keyHeader， 默认 [1]
+   * 创建命令数组，自动为 key 添加 keyHeader
+   * @param command - 命令参数数组
+   * @param keyIndexes - 指定哪些位置是 key，需要添加 keyHeader，默认 [1]
+   * @returns 处理后的命令数组
    */
   createCommand (command: string[], keyIndexes?: number[]): string[] {
     if (keyIndexes == null) {
@@ -55,8 +62,9 @@ export class RedisTransaction extends RedisBase {
   }
 
   /**
-   * 根据 Command[] 创建最后已经添加 keyHeader 的命令二层数组
-   * @param commands
+   * 批量创建命令，自动为 key 添加 keyHeader
+   * @param commands - Command 对象数组
+   * @returns 处理后的命令二维数组
    */
   createCommands (commands: Command[]): string[][] {
     const resultCommands: string[][] = [];
@@ -69,8 +77,8 @@ export class RedisTransaction extends RedisBase {
           continue;
         }
         commandFields[keyIndex] = this.addKeyHeader(commandFields[keyIndex]);
-        resultCommands.push(commandFields);
       }
+      resultCommands.push(commandFields);
     }
     return resultCommands;
   }

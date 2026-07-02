@@ -1,3 +1,8 @@
+/**
+ * Redis Sorted Set 操作封装
+ * 提供有序集合类型相关的 Redis 命令封装
+ */
+
 // noinspection SpellCheckingInspection
 
 import { RedisBase } from "./RedisBase";
@@ -7,9 +12,10 @@ const { BY_LEX, REV, BY_SCORE, WITH_SCORES, LIMIT } = RangeArgs;
 
 export class RedisSortedSet extends RedisBase {
   /**
-   * Redis Zrevrank 命令;返回有序集合中指定成员的排名，有序集成员按分数值递减(从大到小)排序
-   * @param key
-   * @param member
+   * 返回有序集合中指定成员的排名（按分数值递减）
+   * @param key - Redis key
+   * @param member - 成员
+   * @returns 排名索引，成员不存在时返回 null
    */
   async zRevRank (key: string, member: any): Promise<number | null> {
     key = this.addKeyHeader(key);
@@ -17,10 +23,11 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zlexcount 命令; 在有序集合中计算指定字典区间内成员数量
-   * @param key
-   * @param min
-   * @param max
+   * 计算指定字典区间内的成员数量
+   * @param key - Redis key
+   * @param min - 最小值
+   * @param max - 最大值
+   * @returns 成员数量
    */
   async zLexCount (key: string, min: number, max: number): Promise<number> {
     key = this.addKeyHeader(key);
@@ -28,11 +35,12 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zunionstore 命令; 计算给定的一个或多个有序集的并集，并存储在新的 key 中
-   * @param destination
-   * @param sourceKey
-   * @param otherKeys
-   * @param seconds
+   * 计算给定有序集的并集，并存储在新的 key 中
+   * @param destination - 目标 key
+   * @param sourceKey - 源有序集 key
+   * @param otherKeys - 其他有序集 key 或 key 数组
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 结果集的成员数量
    */
   async zUnionStore (destination: string, sourceKey: string, otherKeys: string | string[], seconds?: number): Promise<number> {
     if (!Array.isArray(otherKeys)) {
@@ -46,7 +54,7 @@ export class RedisSortedSet extends RedisBase {
     const result = await this.redis.zunionstore(destination, sourceKey, otherKeys);
 
     if (seconds == null) {
-      seconds = this.defaultTimeout;
+      seconds = this.defaultExpireTime;
     }
 
     if (seconds > 0) {
@@ -57,10 +65,11 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zremrangebyrank 命令; 移除有序集合中给定的排名区间的所有成员
-   * @param key
-   * @param start
-   * @param stop
+   * 移除有序集合中指定排名区间的所有成员
+   * @param key - Redis key
+   * @param start - 起始排名
+   * @param stop - 结束排名
+   * @returns 被移除的成员数量
    */
   async zRemRangeByRank (key: string, start: number, stop: number): Promise<number> {
     key = this.addKeyHeader(key);
@@ -70,8 +79,9 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zcard 命令; 获取有序集合的成员数
-   * @param key
+   * 获取有序集合的成员数
+   * @param key - Redis key
+   * @returns 成员数量
    */
   async zCard (key: string): Promise<number> {
     key = this.addKeyHeader(key);
@@ -81,10 +91,11 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zrem 命令; 移除有序集合中的一个或多个成员
-   * @param key
-   * @param members
-   * @param seconds
+   * 移除有序集合中的一个或多个成员
+   * @param key - Redis key
+   * @param members - 要移除的成员或成员数组
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 被成功移除的成员数量
    */
   async zRem (key: string, members: string | string[], seconds?: number): Promise<number> {
     if (!Array.isArray(members)) {
@@ -105,11 +116,12 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zinterstore 命令; 计算给定的一个或多个有序集的交集并将结果集存储在新的有序集合 key 中
-   * @param destination
-   * @param sourceKey
-   * @param otherKeys
-   * @param seconds
+   * 计算给定有序集的交集并存储在新的 key 中
+   * @param destination - 目标 key
+   * @param sourceKey - 源有序集 key
+   * @param otherKeys - 其他有序集 key 或 key 数组
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 结果集的成员数量
    */
   async zInterStore (destination: string, sourceKey: string, otherKeys: string | string[], seconds?: number): Promise<number> {
     if (!Array.isArray(otherKeys)) {
@@ -133,17 +145,18 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zrank 命令; 返回有序集合中指定成员的索引
-   * @param key
-   * @param member
-   * @param seconds
+   * 返回有序集合中指定成员的索引（按分数递增）
+   * @param key - Redis key
+   * @param member - 成员
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 排名索引，成员不存在时返回 null
    */
   async zRank (key: string, member: any, seconds?: number): Promise<number | null> {
     key = this.addKeyHeader(key);
     const result = await this.redis.zrank(key, member);
 
     if (seconds == null) {
-      seconds = this.defaultTimeout;
+      seconds = this.defaultExpireTime;
     }
 
     if (seconds > 0) {
@@ -154,32 +167,34 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zincrby 命令;有序集合中对指定成员的分数加上增量 increment
-   * @param key
-   * @param increment
-   * @param member
-   * @param seconds
+   * 为有序集合成员的分数加上增量
+   * @param key - Redis key
+   * @param increment - 增量
+   * @param member - 成员
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 新的分数值
    */
   async zIncrBy (key: string, increment: number, member: any, seconds?: number): Promise<string> {
     key = this.addKeyHeader(key);
     const result = this.redis.zincrby(key, increment, member);
 
     if (seconds == null) {
-      seconds = this.defaultTimeout;
+      seconds = this.defaultExpireTime;
     }
 
     if (seconds > 0) {
-      await this.expireInSide(member, seconds);
+      await this.expireInSide(key, seconds);
     }
 
     return await result;
   }
 
   /**
-   * Redis Zrangebyscore 命令；通过分数返回有序集合指定区间内的成员
-   * @param key
-   * @param min
-   * @param max
+   * 通过分数返回有序集合指定区间内的成员
+   * @param key - Redis key
+   * @param min - 最小分数
+   * @param max - 最大分数
+   * @returns 成员数组
    */
   async zRangeByScore (key: string, min: number, max: number): Promise<string[]> {
     key = this.addKeyHeader(key);
@@ -189,11 +204,12 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zrangebylex 命令; 通过字典区间返回有序集合的成员
-   * @param key
-   * @param min
-   * @param max
-   * @param options
+   * 通过字典区间返回有序集合的成员
+   * @param key - Redis key
+   * @param min - 最小值
+   * @param max - 最大值
+   * @param options - 可选，offset 和 count 参数
+   * @returns 成员数组
    */
   async zRangeByLex (key: string, min: number, max: number, options?: RangByLexOptions): Promise<string[]> {
     key = this.addKeyHeader(key);
@@ -212,9 +228,10 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zscore 命令;返回有序集中，成员的分数值
-   * @param key
-   * @param member
+   * 返回有序集合中成员的分数值
+   * @param key - Redis key
+   * @param member - 成员
+   * @returns 分数值，成员不存在时返回 null
    */
   async zScore (key: string, member: string): Promise<string | null> {
     key = this.addKeyHeader(key);
@@ -224,10 +241,11 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zremrangebyscore 命令; 移除有序集合中给定的分数区间的所有成员
-   * @param key
-   * @param min
-   * @param max
+   * 移除有序集合中指定分数区间的所有成员
+   * @param key - Redis key
+   * @param min - 最小分数
+   * @param max - 最大分数
+   * @returns 被移除的成员数量
    */
   async zRemRangeByScore (key: string, min: number, max: number): Promise<number> {
     key = this.addKeyHeader(key);
@@ -236,10 +254,11 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zscan 命令; 迭代有序集合中的元素（包括元素成员和元素分值）
-   * @param key
-   * @param cursor
-   * @param options
+   * 迭代有序集合中的元素（包括成员和分值）
+   * @param key - Redis key
+   * @param cursor - 游标
+   * @param options - 可选，pattern 和 count 参数
+   * @returns [cursor, elements] 元组
    */
   async zScan (key: string, cursor: number, options?: ScanOptions): Promise<[cursor: string, elements: string[]]> {
     const pattern = options?.pattern;
@@ -265,10 +284,11 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zrevrangebyscore 命令; 返回有序集中指定分数区间内的成员，分数从高到低排序
-   * @param key
-   * @param min
-   * @param max
+   * 返回指定分数区间内的成员，分数从高到低排序
+   * @param key - Redis key
+   * @param min - 最小分数
+   * @param max - 最大分数
+   * @returns 成员数组
    */
 
   async zRevRangeByScore (key: string, min: number, max: number): Promise<string[]> {
@@ -278,10 +298,11 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zremrangebylex 命令; 移除有序集合中给定的字典区间的所有成员
-   * @param key
-   * @param min
-   * @param max
+   * 移除有序集合中指定字典区间的所有成员
+   * @param key - Redis key
+   * @param min - 最小值
+   * @param max - 最大值
+   * @returns 被移除的成员数量
    */
   async zRemRangeByLex (key: string, min: number, max: number): Promise<number> {
     key = this.addKeyHeader(key);
@@ -289,10 +310,11 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zrevrange 命令  返回有序集中指定区间内的成员，通过索引，分数从高到底
-   * @param key
-   * @param start
-   * @param stop
+   * 返回有序集合指定区间内的成员，通过索引，分数从高到低
+   * @param key - Redis key
+   * @param start - 起始索引
+   * @param stop - 结束索引
+   * @returns 成员数组
    */
   async zRevRange (key: string, start: number, stop: number): Promise<string[]> {
     key = this.addKeyHeader(key);
@@ -300,11 +322,12 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zrange 命令; 通过索引区间返回有序集合成指定区间内的成员
-   * @param key
-   * @param min
-   * @param max
-   * @param options
+   * 通过索引区间返回有序集合内的成员
+   * @param key - Redis key
+   * @param min - 起始索引或分数
+   * @param max - 结束索引或分数
+   * @param options - 可选，范围查询选项
+   * @returns 成员数组
    */
   async zRange (key: string, min: number, max: number, options?: RangeOptions): Promise<string[]> {
     key = this.addKeyHeader(key);
@@ -312,7 +335,7 @@ export class RedisSortedSet extends RedisBase {
     const withScores = options?.withScores;
     const byScore = options?.byScore;
     const byLex = options?.byLex;
-    const rev = options?.byScore;
+    const rev = options?.rev;
     const offset = options?.offset;
     const count = options?.count;
 
@@ -384,18 +407,19 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zcount 命令; 计算在有序集合中指定区间分数的成员数
-   * @param key
-   * @param min
-   * @param max
-   * @param seconds
+   * 计算有序集合中指定分数区间的成员数
+   * @param key - Redis key
+   * @param min - 最小分数
+   * @param max - 最大分数
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 成员数量
    */
   async zCount (key: string, min: number, max: number, seconds?: number): Promise<number> {
     key = this.addKeyHeader(key);
     const result = this.redis.zcount(key, min, max);
 
     if (seconds == null) {
-      seconds = this.defaultTimeout;
+      seconds = this.defaultExpireTime;
     }
 
     if (seconds > 0) {
@@ -406,17 +430,19 @@ export class RedisSortedSet extends RedisBase {
   }
 
   /**
-   * Redis Zadd 命令; 向有序集合添加一个或多个成员，或者更新已存在成员的分数
-   * @param key
-   * @param values
-   * @param seconds
+   * 向有序集合添加一个或多个成员，或者更新已存在成员的分数
+   * @param key - Redis key
+   * @param values - 成员分数对（如 "1" "member1" "2" "member2"）
+   * @param seconds - 可选，过期时间（秒）
+   * @returns 被成功添加的新成员数量
    */
-  async zAdd (key: string, values: string | string[], seconds?: number): Promise<number> {
+  async zAdd (key: string, values: string | number | Array<string | number>, seconds?: number): Promise<number> {
     key = this.addKeyHeader(key);
-    const result = this.redis.zadd(key, values);
+    const args = Array.isArray(values) ? values : [values];
+    const result = this.redis.zadd(key, ...args);
 
     if (seconds == null) {
-      seconds = this.defaultTimeout;
+      seconds = this.defaultExpireTime;
     }
 
     if (seconds > 0) {
