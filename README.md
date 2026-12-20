@@ -8,7 +8,7 @@
 - 自动 key 前缀管理，支持多租户/环境隔离
 - 自动过期时间管理，避免 key 永不过期导致内存泄漏
 - JSON 序列化/反序列化封装
-- 基于 incr 的分布式锁实现
+- 基于 incr 的分布式锁实现（Lua 原子自增，TTL 仅首次设置），另提供 UUID 安全锁
 - 事务与 Pipeline 支持
 - TypeScript 类型安全
 
@@ -80,13 +80,27 @@ await vredis.expire("user:name", 300); // 5 分钟后过期
 | `getJSON<T>(key)` | 获取 JSON 数据 |
 | `setJSON(key, json, seconds?)` | 设置 JSON 数据 |
 
+> **说明**：`RedisHash`、`RedisSortedSet`、`RedisTransaction` 模块类已实现（见下文 API 表），但当前版本未通过 `VRedis` 主类的 getter 暴露。如需使用，请从 `components` 目录导入并以 `vredis` 实例构造：
+>
+> ```typescript
+> import { RedisHash } from "wm-redis/components/RedisHash";
+> import { RedisSortedSet } from "wm-redis/components/RedisSortedSet";
+> import { RedisTransaction } from "wm-redis/components/RedisTransaction";
+>
+> const hash = new RedisHash(vredis);
+> const zset = new RedisSortedSet(vredis);
+> const transaction = new RedisTransaction(vredis);
+> ```
+>
+> 也可以直接通过 `vredis.getRedis()` 获取底层 ioredis 实例执行原生命令（需自行拼接 `keyHeader` 前缀）。
+
 ### RedisString 模块
 
 | 方法 | 说明 |
 |------|------|
-| `set(key, value, seconds?)` | 设置值 |
+| `set(key, value, seconds?)` | 设置值（指定过期时间时使用 SETEX 原子操作） |
 | `get(key)` | 获取值 |
-| `incr(key, seconds?)` | 自增 |
+| `incr(key, seconds?)` | 自增（Lua 原子执行，仅首次创建设置 TTL，见下方说明） |
 | `incrBy(key, increment, seconds?)` | 按增量自增 |
 | `incrByFloat(key, increment, seconds?)` | 按浮点增量自增 |
 | `decr(key, seconds?)` | 自减 |
@@ -266,24 +280,40 @@ if (uuid) {
 ## 事务使用示例
 
 ```typescript
+import { RedisTransaction } from "wm-redis/components/RedisTransaction";
+
+const transaction = new RedisTransaction(vredis);
+
 // Pipeline（非事务，批量执行）
-const pipeline = vredis.getRedisTransaction().pipeline();
-pipeline.set("key1", "value1");
-pipeline.set("key2", "value2");
+// 注意：pipeline() / multi() 返回原生 ChainableCommander，key 不会自动添加 keyHeader
+const pipeline = transaction.pipeline();
+pipeline.set("myapp:key1", "value1");
+pipeline.set("myapp:key2", "value2");
 await pipeline.exec();
 
 // 事务
-const multi = vredis.getRedisTransaction().multi();
-multi.set("key1", "value1");
-multi.set("key2", "value2");
+const multi = transaction.multi();
+multi.set("myapp:key1", "value1");
+multi.set("myapp:key2", "value2");
 await multi.exec();
 
-// 事务命令（自动添加 keyHeader）
-const result = await vredis.getRedisTransaction().multiWithExec([
+// 事务命令（Command 对象形式会自动添加 keyHeader）
+const result = await transaction.multiWithExec([
   { command: ["set", "key1", "value1"] },
   { command: ["set", "key2", "value2"] },
 ]);
 ```
+
+## 行为变化与注意事项（安全修复）
+
+以下行为在近期安全修复后生效，升级时请注意：
+
+- **`incr` 原子化且 TTL 不刷新**：`incr` 改用 Lua 脚本原子执行 `INCR`，并且**仅在 key 首次创建（自增结果为 1）时设置过期时间**，后续自增不再刷新 TTL。旧实现每次自增都会刷新过期时间，可能导致基于 incr 的锁永不释放；现在持有者超时未释放时 key 会按首次设置的 TTL 自动过期。
+- **`setNX` 单命令原子化**：改用 `SET ... NX EX` 单命令，避免 `SETNX + EXPIRE` 两步之间进程崩溃产生永久 key。
+- **`set` 使用 SETEX**：指定过期时间时使用 `SETEX` 原子操作，避免 `SET + EXPIRE` 竞态。
+- **阻塞锁重试不再刷新 TTL**：`lock(key, { blocking: true })` 的重试基于上述 incr 语义，等待期间不会延长锁的过期时间；持有者崩溃后锁会如期过期，等待方可正常获取。超时未获取到锁会抛出 `Get lock timeout`。
+- **推荐使用带值的安全锁**：`lockWithValue` / `unlockWithValue` 通过 UUID 比对解锁，防止业务执行过长导致误删其他客户端新建的锁；普通 `lock` / `unlock` 为粗粒度实现，不建议在高并发竞争下使用。
+- `mSet` 指定过期时间时会对每个 key 单独调用 `expire`（非原子），批量场景请自行评估。
 
 ## License
 
