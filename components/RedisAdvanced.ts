@@ -79,6 +79,8 @@ export class RedisAdvanced extends RedisBase {
         times++;
 
         await sleep(retryDelaySeconds);
+        // incr 仅在 key 首次创建时设置 TTL，不再每次重试刷新过期时间；
+        // 持有者超时未释放时 key 自动过期，下一次 incr 返回 1 即成功获取锁
         const result = await redisString.incr(key, options?.seconds);
         if (result === 1) {
           return true;

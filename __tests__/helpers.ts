@@ -11,7 +11,27 @@ export function createMockRedis () {
 
   const mockRedis = {
     // String
-    set: jest.fn(async (key: string, value: string) => { store.set(key, value); return "OK"; }),
+    set: jest.fn(async (key: string, value: string, ...args: any[]) => {
+      // 支持 SET key value [EX seconds] [NX] 形式
+      const nx = args.includes("NX");
+      if (nx && store.has(key)) return null;
+      store.set(key, value);
+      const exIndex = args.indexOf("EX");
+      if (exIndex >= 0) expiries.set(key, Number(args[exIndex + 1]));
+      return "OK";
+    }),
+    // 模拟 incr 的 Lua 脚本：INCR 后仅首次（值为 1）设置 TTL
+    eval: jest.fn(async (script: string, numKeys: number, ...args: any[]) => {
+      if (script.includes("INCR")) {
+        const key = args[0];
+        const seconds = Number(args[numKeys]);
+        const val = parseInt(store.get(key) ?? "0") + 1;
+        store.set(key, String(val));
+        if (val === 1 && seconds > 0) expiries.set(key, seconds);
+        return val;
+      }
+      throw new Error("mock eval: unsupported script");
+    }),
     setex: jest.fn(async (key: string, seconds: number, value: string) => { store.set(key, value); expiries.set(key, seconds); return "OK"; }),
     get: jest.fn(async (key: string) => store.get(key) ?? null),
     del: jest.fn(async (...keys: string[]) => { let count = 0; keys.forEach(k => { if (store.delete(k)) count++; }); return count; }),

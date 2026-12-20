@@ -49,7 +49,7 @@ class RedisKey extends RedisBase_1.RedisBase {
         });
     }
     /**
-     * 自增
+     * 自增（Lua 脚本保证 INCR 与首次 EXPIRE 原子执行，仅首次创建时设置 TTL）
      * @param {string} key key
      * @param seconds
      * @returns {number} value
@@ -57,19 +57,21 @@ class RedisKey extends RedisBase_1.RedisBase {
     incr(key, seconds) {
         return __awaiter(this, void 0, void 0, function* () {
             key = this.addKeyHeader(key);
-            const result = yield this.redis.incr(key);
             // 默认 0 以上设置过期时间，如果小于 0 则无限
             if (seconds == null) {
                 seconds = this.defaultExpireTime;
             }
-            if (seconds > 0) {
-                yield this.expireInSide(key, seconds);
-            }
+            // Lua 脚本原子执行：INCR 后仅当值为 1（首次创建）时设置 TTL，后续自增不刷新 TTL
+            const result = yield this.redis.eval("local v = redis.call('INCR', KEYS[1]) " +
+                "if v == 1 and tonumber(ARGV[1]) > 0 then " +
+                "redis.call('EXPIRE', KEYS[1], ARGV[1]) " +
+                "end " +
+                "return v", 1, key, seconds);
             return result;
         });
     }
     /**
-     * 只有在 key 不存在时设置 key 的值
+     * 只有在 key 不存在时设置 key 的值（SET ... NX EX 单命令原子操作）
      * @param key
      * @param data
      * @param seconds
@@ -77,15 +79,14 @@ class RedisKey extends RedisBase_1.RedisBase {
     setNX(key, data, seconds) {
         return __awaiter(this, void 0, void 0, function* () {
             key = this.addKeyHeader(key);
-            const result = yield this.redis.setnx(key, data);
             if (seconds == null) {
                 seconds = this.defaultExpireTime;
             }
-            // 默认 0 以上设置过期时间，如果小于 0 则无限
-            if (result > 0 && seconds > 0) {
-                yield this.expireInSide(key, seconds);
-            }
-            return result;
+            // 使用 SET ... NX EX 单命令原子操作，避免 SETNX + EXPIRE 两步之间崩溃产生永久锁
+            const result = seconds > 0
+                ? yield this.redis.set(key, data, "EX", seconds, "NX")
+                : yield this.redis.set(key, data, "NX");
+            return result === "OK" ? 1 : 0;
         });
     }
     /**

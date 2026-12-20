@@ -35,8 +35,9 @@ describe("RedisString", () => {
     const str = vredis.getRedisString();
 
     const result = await str.incr("counter");
-    expect(mockRedis.incr).toHaveBeenCalledWith("app:counter");
-    expect(mockRedis.expire).toHaveBeenCalledWith("app:counter", 600);
+    expect(result).toBe(1);
+    // incr 通过 Lua 脚本原子执行 INCR + 首次 EXPIRE
+    expect(mockRedis.eval).toHaveBeenCalledWith(expect.stringContaining("INCR"), 1, "app:counter", 600);
   });
 
   it("decr 自减操作", async () => {
@@ -60,7 +61,9 @@ describe("RedisString", () => {
     const str = vredis.getRedisString();
 
     const result = await str.setNX("key1", "value1", 100);
-    expect(mockRedis.setnx).toHaveBeenCalledWith("app:key1", "value1");
+    expect(result).toBe(1);
+    // setNX 使用 SET ... EX ... NX 单命令原子操作
+    expect(mockRedis.set).toHaveBeenCalledWith("app:key1", "value1", "EX", 100, "NX");
   });
 
   it("mSet 批量设置", async () => {
@@ -417,7 +420,7 @@ describe("RedisAdvanced", () => {
 
     const result = await adv.lock("mylock");
     expect(result).toBe(true);
-    expect(mockRedis.incr).toHaveBeenCalledWith("app:lock:mylock");
+    expect(mockRedis.eval).toHaveBeenCalledWith(expect.stringContaining("INCR"), 1, "app:lock:mylock", 600);
   });
 
   it("unlock 释放锁", async () => {

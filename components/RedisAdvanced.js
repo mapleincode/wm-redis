@@ -80,6 +80,8 @@ class RedisAdvanced extends RedisBase_1.RedisBase {
                 while (times <= maxRetryTimes) {
                     times++;
                     yield (0, utils_1.sleep)(retryDelaySeconds);
+                    // incr 仅在 key 首次创建时设置 TTL，不再每次重试刷新过期时间；
+                    // 持有者超时未释放时 key 自动过期，下一次 incr 返回 1 即成功获取锁
                     const result = yield redisString.incr(key, options === null || options === void 0 ? void 0 : options.seconds);
                     if (result === 1) {
                         return true;

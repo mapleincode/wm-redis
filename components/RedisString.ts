@@ -38,24 +38,31 @@ export class RedisString extends RedisBase {
   }
 
   /**
-   * 自增 key 存储的数字值
+   * 自增 key 存储的数字值（Lua 脚本保证 INCR 与首次 EXPIRE 原子执行）
+   * 仅在 key 首次创建（自增结果为 1）时设置过期时间，避免每次自增刷新 TTL 导致锁永不释放
    * @param key - Redis key
-   * @param seconds - 可选，过期时间（秒）
+   * @param seconds - 可选，过期时间（秒），小于等于 0 表示不过期
    * @returns 自增后的值
    */
   async incr (key: string, seconds?: number): Promise<number> {
     key = this.addKeyHeader(key);
-    const result = await this.redis.incr(key);
 
     // 默认 0 以上设置过期时间，如果小于 0 则无限
     if (seconds == null) {
       seconds = this.defaultExpireTime;
     }
-    if (seconds > 0) {
-      await this.expireInSide(key, seconds);
-    }
 
-    return result;
+    // Lua 脚本原子执行：INCR 后仅当值为 1（首次创建）时设置 TTL，后续自增不刷新 TTL
+    const result = await this.redis.eval(
+      "local v = redis.call('INCR', KEYS[1]) " +
+      "if v == 1 and tonumber(ARGV[1]) > 0 then " +
+      "redis.call('EXPIRE', KEYS[1], ARGV[1]) " +
+      "end " +
+      "return v",
+      1, key, seconds
+    );
+
+    return result as number;
   }
 
   /**
@@ -67,18 +74,17 @@ export class RedisString extends RedisBase {
    */
   async setNX (key: string, data: string, seconds?: number): Promise<number> {
     key = this.addKeyHeader(key);
-    const result = await this.redis.setnx(key, data);
 
     if (seconds == null) {
       seconds = this.defaultExpireTime;
     }
 
-    // 默认 0 以上设置过期时间，如果小于 0 则无限
-    if (result > 0 && seconds > 0) {
-      await this.expireInSide(key, seconds);
-    }
+    // 使用 SET ... NX EX 单命令原子操作，避免 SETNX + EXPIRE 两步之间崩溃产生永久锁
+    const result = seconds > 0
+      ? await this.redis.set(key, data, "EX", seconds, "NX")
+      : await this.redis.set(key, data, "NX");
 
-    return result;
+    return result === "OK" ? 1 : 0;
   }
 
   /**
